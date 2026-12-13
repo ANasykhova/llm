@@ -8,18 +8,19 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from catboost import CatBoostClassifier
+from checks import compare_uncertainty
+from decision import decisions
+from dialogue import reconcile
+from features import extract
+from gate import check_offers
 from lightgbm import LGBMClassifier
+from negotiation import negotiate
+from refine import refine
+from review import verify
 from sklearn.ensemble import ExtraTreesClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.model_selection import GroupKFold, StratifiedKFold, train_test_split
 from sklearn.svm import LinearSVC
-
-from features import extract
-from decision import decisions
-from checks import compare_uncertainty
-from refine import refine
-from dialogue import reconcile
-from negotiation import negotiate
 from wording import wording
 
 THRESHOLDS = {"Goods": 0.50, "Realty": 0.35, "Services": 0.35, "Transport": 0.30}
@@ -167,19 +168,19 @@ def predict(train, target, validate=False, compare=False):
     previous = refine(target, candidates, len(train), baseline)
     v3 = reconcile(target, candidates, len(train), previous)
     roles = negotiate(target, candidates, len(train), v3)
-    answers = wording(target, roles)
+    v4 = wording(target, roles)
+    print("Checking offers at dialogue and candidate levels", flush=True)
+    gate, local = check_offers(train + target, frame, len(train))
+    answers, reasons = verify(target, candidates, len(train), v4, previous, gate, scores, local)
+    print(f"V4 to V6: {sum(reason != 'keep' for reason in reasons)} changes", flush=True)
     if compare:
-        return v3, answers
+        return v4, answers
     if validate:
-        print("Version 1")
-        evaluate(target, baseline)
-        print("Version 2")
-        evaluate(target, previous)
-        print("Version 3")
-        evaluate(target, v3)
         print("Version 4")
+        evaluate(target, v4)
+        print("Version 6")
         evaluate(target, answers)
-        compare_uncertainty(target, v3, answers)
+        compare_uncertainty(target, v4, answers)
     return answers
 
 
@@ -192,16 +193,16 @@ def cross_validate(rows):
         train = [rows[i] for i in fit]
         target = [rows[i] for i in valid]
         previous, current = predict(train, target, compare=True)
-        print(f"Fold {k}, version 3")
-        evaluate(target, previous)
         print(f"Fold {k}, version 4")
+        evaluate(target, previous)
+        print(f"Fold {k}, version 6")
         evaluate(target, current)
         truth.extend(target)
         old.extend(previous)
         new.extend(current)
-    print("Pooled out-of-fold predictions, version 3")
-    evaluate(truth, old)
     print("Pooled out-of-fold predictions, version 4")
+    evaluate(truth, old)
+    print("Pooled out-of-fold predictions, version 6")
     evaluate(truth, new)
     compare_uncertainty(truth, old, new)
 
