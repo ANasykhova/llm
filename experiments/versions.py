@@ -1,8 +1,10 @@
-"""Reconstruct five snapshots of the decision logic on identical model scores."""
+"""Compare all six versions on a shared set of candidate scores."""
 
 from argparse import ArgumentParser
 from pathlib import Path
 
+from gate import check_offers
+from review import verify
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from solve import (
     THRESHOLDS,
@@ -38,7 +40,10 @@ def run(train, target):
     v3 = reconcile(target, candidates, n, v2)
     v4 = wording(target, negotiate(target, candidates, n, v3))
     v5 = adjust(target, v2, v4, candidates, scores, n)
-    return dict(base=base, v1=v1, v2=v2, v3=v3, v4=v4, v5=v5)
+    # V6 builds on V4. The V5 experiment only changed Services.
+    gate, local = check_offers(train + target, frame, n)
+    v6, _ = verify(target, candidates, n, v4, v2, gate, scores, local)
+    return dict(base=base, v1=v1, v2=v2, v3=v3, v4=v4, v5=v5, v6=v6)
 
 
 def main():
@@ -48,7 +53,7 @@ def main():
     mode.add_argument("--validate", action="store_true", help="Score on val (default)")
     mode.add_argument("--cv", action="store_true", help="Pool four outer folds on train")
     mode.add_argument("--holdout", action="store_true", help="Hold out 20 percent of train")
-    mode.add_argument("--output-dir", type=Path, help="Fit on train+val, export v1.csv ... v5.csv")
+    mode.add_argument("--output-dir", type=Path, help="Fit on train+val, export v1.csv ... v6.csv")
     args = parser.parse_args()
     train = read_rows(args.data / "train.csv")
     strata = [r["vertical"] + str(r["target"] != "NONE") for r in train]

@@ -1,4 +1,4 @@
-"""Share V4's standalone modules with the historical experiments."""
+"""Share the standalone solution modules with the historical experiments."""
 
 import sys
 from pathlib import Path
